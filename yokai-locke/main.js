@@ -3,10 +3,15 @@
 const { app, BrowserWindow, ipcMain, dialog, globalShortcut, shell } = require("electron");
 const path = require("path");
 const fs = require("fs");
+const os = require("os");
 const { spawn } = require("child_process");
+const sync = require("./sync");
+const azahar = require("./azahar");
 
 let mainWindow = null;
 let hotkeysActive = false;
+let syncHost = null;
+let syncClient = null;
 
 const HOTKEYS = {
   "CommandOrControl+Shift+B": "befriend",
@@ -38,7 +43,7 @@ function saveConfig(config) {
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1180,
-    height: 820,
+    height: 860,
     minWidth: 900,
     minHeight: 640,
     backgroundColor: "#faf4ec",
@@ -70,6 +75,35 @@ function setHotkeys(enabled) {
   }
   hotkeysActive = enabled;
 }
+
+function sendToRenderer(channel, payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload);
+  }
+}
+
+function onSessionUpdate(session) {
+  sendToRenderer("sync:session", session);
+}
+
+function localIPv4() {
+  const ifaces = os.networkInterfaces();
+  for (const list of Object.values(ifaces)) {
+    for (const iface of list || []) {
+      if (iface.family === "IPv4" && !iface.internal) return iface.address;
+    }
+  }
+  return "127.0.0.1";
+}
+
+function leaveSync() {
+  if (syncHost) { syncHost.close(); syncHost = null; }
+  if (syncClient) { syncClient.close(); syncClient = null; }
+}
+
+// ---------------------------------------------------------------------------
+// IPC
+// ---------------------------------------------------------------------------
 
 ipcMain.handle("config:load", () => loadConfig());
 ipcMain.handle("config:save", (_e, config) => saveConfig(config));
@@ -110,6 +144,86 @@ ipcMain.handle("hotkeys:set", (_e, enabled) => {
   return hotkeysActive;
 });
 
+// --- Azahar auto-install ---
+
+ipcMain.handle("azahar:install", async () => {
+  const installDir = path.join(app.getPath("userData"), "azahar");
+  try {
+    const res = await azahar.installAzahar({
+      installDir,
+      onProgress: (frac) => sendToRenderer("azahar:progress", { frac }),
+      onStage: (stage) => sendToRenderer("azahar:progress", { stage }),
+    });
+    const config = loadConfig();
+    config.emuPath = res.emuPath;
+    saveConfig(config);
+    sendToRenderer("azahar:progress", { done: true, emuPath: res.emuPath, version: res.version });
+    return { ok: true, emuPath: res.emuPath, version: res.version };
+  } catch (err) {
+    sendToRenderer("azahar:progress", { error: String(err.message || err) });
+    return { ok: false, error: String(err.message || err) };
+  }
+});
+
+// --- Multiplayer sync ---
+
+ipcMain.handle("sync:host", (_e, { name, seed, game, runName, rules }) => {
+  leaveSync();
+  try {
+    syncHost = sync.startHost({
+      port: 0, // ephemeral; real code reports the chosen port
+      name,
+      seed,
+      game,
+      runName,
+      rules,
+      onChange: onSessionUpdate,
+    });
+    syncHost.setPlayerName(name);
+    const addr = syncHost.address();
+    return { ok: true, port: addr.port, ip: localIPv4(), code: `${localIPv4()}:${addr.port}` };
+  } catch (err) {
+    return { ok: false, error: String(err.message || err) };
+  }
+});
+
+ipcMain.handle("sync:join", (_e, { code, name }) => {
+  leaveSync();
+  const m = String(code || "").trim().match(/^([\w.\-]+):(\d{1,5})$/);
+  if (!m) return { ok: false, error: "Code must look like 192.168.1.10:54321" };
+  try {
+    syncClient = sync.startClient({
+      host: m[1],
+      port: Number(m[2]),
+      name,
+      onSession: onSessionUpdate,
+      onStatus: (s) => sendToRenderer("sync:status", s),
+    });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: String(err.message || err) };
+  }
+});
+
+ipcMain.handle("sync:send", (_e, action) => {
+  if (syncHost) { syncHost.applyLocal(action); return { ok: true }; }
+  if (syncClient) { syncClient.send(action); return { ok: true }; }
+  return { ok: false, error: "Not in a session" };
+});
+
+ipcMain.handle("sync:leave", () => {
+  leaveSync();
+  sendToRenderer("sync:status", "left");
+  return { ok: true };
+});
+
+ipcMain.handle("sync:state", () => {
+  return { hosting: !!syncHost, joined: !!syncClient };
+});
+
 app.whenReady().then(createWindow);
-app.on("will-quit", () => setHotkeys(false));
+app.on("will-quit", () => {
+  setHotkeys(false);
+  leaveSync();
+});
 app.on("window-all-closed", () => app.quit());

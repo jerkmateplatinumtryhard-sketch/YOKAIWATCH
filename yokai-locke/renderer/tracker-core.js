@@ -251,12 +251,77 @@ function tribeByIdName(id) {
   return TRIBES.find((t) => t.id === id) || TRIBES[0];
 }
 
+// ---------------------------------------------------------------------------
+// SoulLink board — builds the shared multiplayer view from a sync session's
+// append-only event log. Pure, unit-testable.
+// ---------------------------------------------------------------------------
+
+// session: { meta:{seed,game,runName}, players:{id:{name}}, events:[{ts,playerId,playerName,action:{type,payload}}] }
+function buildSoulLinkBoard(session, areaNames) {
+  const rows = (areaNames || []).map((name) => ({
+    area: name,
+    catches: {}, // playerName -> {yokai, level, dead}
+  }));
+  const byArea = Object.fromEntries(rows.map((r) => [r.area, r]));
+  const violations = [];
+  const perPlayerArea = {}; // `${playerId}|${area}` -> first catch name
+
+  for (const ev of session.events || []) {
+    const a = ev.action || {};
+    const p = ev.playerName || "?";
+    if (a.type === "befriend") {
+      const area = (a.payload && a.payload.area) || "";
+      const name = (a.payload && a.payload.name) || "?";
+      if (!area || !byArea[area]) continue;
+      const key = `${ev.playerId}|${area}`;
+      if (!perPlayerArea[key]) {
+        perPlayerArea[key] = name;
+        byArea[area].catches[p] = { yokai: name, level: (a.payload && a.payload.level) || 1, dead: false };
+      } else if (perPlayerArea[key] !== name) {
+        violations.push({ player: p, area, first: perPlayerArea[key], second: name });
+      }
+    } else if (a.type === "death") {
+      const name = (a.payload && a.payload.name) || "?";
+      for (const row of rows) {
+        if (row.catches[ev.playerName] && row.catches[ev.playerName].yokai === name) {
+          row.catches[ev.playerName].dead = true;
+        } else {
+          for (const c of Object.values(row.catches)) {
+            if (c.yokai === name) c.dead = true;
+          }
+        }
+      }
+    }
+  }
+  return { rows, violations };
+}
+
+function sessionRoster(session) {
+  return Object.entries((session && session.players) || {}).map(([id, p]) => ({
+    id,
+    name: p.name,
+    active: !p.leftAt,
+  }));
+}
+
+function sessionGraveyard(session) {
+  return (session.events || [])
+    .filter((e) => e.action && e.action.type === "death")
+    .map((e) => ({
+      player: e.playerName,
+      yokai: e.action.payload && e.action.payload.name,
+      cause: e.action.payload && e.action.payload.cause,
+      ts: e.ts,
+    }));
+}
+
 const mod = {
   TRIBES, GAMES, STARTER_AREAS, BASE_RULES,
   createInitialState, addYokai, toggleParty, faint, revive, release,
   editYokai, toggleArea, setAreaGot, addArea, removeArea, setGame,
   living, party, reserve, fallen, findYokai,
   randomizeRuleset, mulberry32, hashSeed,
+  buildSoulLinkBoard, sessionRoster, sessionGraveyard,
 };
 
 if (typeof module !== "undefined" && module.exports) module.exports = mod;

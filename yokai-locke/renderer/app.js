@@ -8,6 +8,8 @@ const $$ = (sel) => document.querySelectorAll(sel);
 const STORAGE_KEY = "yokai-locke-run-v1";
 let state = null;
 let pendingDeathId = null;
+let lastSession = null;
+let myCode = "";
 
 function loadRun() {
   try {
@@ -176,6 +178,68 @@ async function openRandomizer() {
   await API.openExternal("https://github.com/Tiniifan/YKWrandomizer/releases");
 }
 
+function setAzaharProgress(p) {
+  const el = $("#azahar-progress");
+  el.classList.remove("hidden");
+  if (p.stage) el.textContent = p.stage;
+  if (p.frac !== undefined) el.textContent = `Downloading Azahar… ${Math.round(p.frac * 100)}%`;
+  if (p.error) { el.textContent = "⚠ " + p.error; }
+  if (p.done) {
+    el.textContent = `✔ Azahar ${p.version || ""} installed.`;
+    if (p.emuPath) { $("#emu-path").value = p.emuPath; config.emuPath = p.emuPath; API.saveConfig(config); }
+    setTimeout(() => el.classList.add("hidden"), 6000);
+  }
+}
+
+// --- Multiplayer ---
+
+function playerName() {
+  return $("#player-name").value.trim() || "Player";
+}
+
+function setMultiStatus(msg) { $("#multi-status").textContent = msg; }
+
+function showSessionUI(on) {
+  $("#multi-setup").classList.toggle("hidden", on);
+  $("#multi-session").classList.toggle("hidden", !on);
+  $("#btn-leave-sync").classList.toggle("hidden", !on);
+}
+
+function renderSession(session) {
+  lastSession = session;
+  if (!session) { showSessionUI(false); return; }
+  showSessionUI(true);
+  if (myCode) $("#session-code-label").textContent = `Host code: ${myCode} — share it with friends`;
+
+  $("#session-players").innerHTML = TC.sessionRoster(session)
+    .map((p) => `<span class="card" style="border-left-color:${p.active ? "#43a047" : "#999"};padding:6px 12px">${esc(p.name)}${p.active ? "" : " (left)"}</span>`)
+    .join("");
+
+  const { rows, violations } = TC.buildSoulLinkBoard(session, state.areas.map((a) => a.name));
+  $("#soullink-board").innerHTML = rows.map((r) => {
+    const entries = Object.entries(r.catches);
+    if (!entries.length) return `<div class="area-row muted"><span>${esc(r.area)}</span><span>— no encounters yet —</span></div>`;
+    return `<div class="area-row"><span style="min-width:180px;font-weight:700">${esc(r.area)}</span>
+      <span class="btn-row" style="margin:0">${entries.map(([p, c]) =>
+        `<span class="card ${c.dead ? "card-dead" : ""}" style="border-left-color:${c.dead ? "#555" : "#e53935"};padding:6px 10px">${esc(p)}: ${esc(c.yokai)} Lv ${c.level}${c.dead ? " ☠" : ""}</span>`
+      ).join("")}</span></div>`;
+  }).join("");
+
+  $("#soullink-violations").textContent = violations.length
+    ? "⚠ Link violations: " + violations.map((v) => `${v.player} befriended ${v.second} in ${v.area} after ${v.first}`).join("; ")
+    : "";
+
+  const gy = TC.sessionGraveyard(session);
+  $("#session-graveyard").innerHTML = gy.length
+    ? gy.map((d) => `<li>☠ <b>${esc(d.yokai)}</b> (${esc(d.player)}) — ${esc(d.cause || "Unknown")}</li>`).join("")
+    : `<li class="muted">No casualties yet across the whole session. 🙏</li>`;
+}
+
+async function broadcastAction(action) {
+  const s = await API.syncState();
+  if (s.hosting || s.joined) await API.syncSend(action);
+}
+
 // ---------------------------------------------------------------------------
 // Wiring
 // ---------------------------------------------------------------------------
@@ -190,6 +254,11 @@ function wire() {
 
   $("#btn-launch").addEventListener("click", launchGame);
   $("#btn-randomizer").addEventListener("click", openRandomizer);
+  $("#btn-install-azahar").addEventListener("click", () => {
+    flash("Downloading and installing Azahar (the maintained Citra)…");
+    API.installAzahar();
+  });
+  API.onAzaharProgress(setAzaharProgress);
   $("#btn-new-run").addEventListener("click", () => {
     if (confirm("Start a brand-new run? Current run data is wiped.")) {
       state = TC.createInitialState($("#game-select").value);
@@ -235,7 +304,7 @@ function wire() {
       area: $("#add-area").value,
       toParty: $("#add-to-party").value === "party",
     });
-    if (res.ok) { flash(`Befriended ${res.yokai.name}!`); } else { flash("⚠ " + res.error); }
+    if (res.ok) { flash(`Befriended ${res.yokai.name}!`); broadcastAction({ type: "befriend", payload: { name: res.yokai.name, level: res.yokai.level, tribe: res.yokai.tribe, area: res.yokai.area } }); } else { flash("⚠ " + res.error); }
     closeModals(); saveRun(); renderAll();
   });
 
@@ -253,6 +322,7 @@ function wire() {
     const y = TC.findYokai(state, pendingDeathId);
     TC.faint(state, pendingDeathId, cause);
     flash(`☠ ${y ? y.name : ""} has fallen.`);
+    broadcastAction({ type: "death", payload: { name: y ? y.name : "?", cause } });
     closeModals(); saveRun(); renderAll();
   });
 
@@ -369,6 +439,53 @@ function wire() {
     if (name === "befriend") openBefriend(true);
     else if (name === "death") openDeath();
   });
+
+  // --- Multiplayer wiring ---
+  $("#player-name").value = localStorage.getItem("yokai-locke-player") || "";
+  $("#player-name").addEventListener("input", (e) => localStorage.setItem("yokai-locke-player", e.target.value));
+
+  $("#btn-host").addEventListener("click", async () => {
+    setMultiStatus("Starting session…");
+    const res = await API.syncHost({
+      name: playerName(),
+      seed: $("#seed-input").value.trim() || state.runName,
+      game: state.game,
+      runName: state.runName,
+      rules: state.rules,
+    });
+    if (res.ok) {
+      myCode = res.code;
+      setMultiStatus(`Hosting. Share this code: ${res.code}`);
+      showSessionUI(true);
+    } else {
+      setMultiStatus("⚠ " + res.error);
+    }
+  });
+
+  $("#btn-join").addEventListener("click", async () => {
+    setMultiStatus("Connecting…");
+    const res = await API.syncJoin({ code: $("#join-code").value, name: playerName() });
+    if (res.ok) {
+      setMultiStatus("Connected. Waiting for session data…");
+    } else {
+      setMultiStatus("⚠ " + res.error);
+    }
+  });
+
+  $("#btn-leave-sync").addEventListener("click", async () => {
+    await API.syncLeave();
+    lastSession = null;
+    showSessionUI(false);
+    setMultiStatus("");
+  });
+
+  API.onSyncSession(renderSession);
+  API.onSyncStatus((s) => {
+    if (s === "connected") setMultiStatus("Connected!");
+    else if (String(s).startsWith("error:")) setMultiStatus("⚠ " + s);
+    else if (s === "disconnected") setMultiStatus("Disconnected from host.");
+    else if (s === "left") setMultiStatus("");
+  });
 }
 
 async function init() {
@@ -377,6 +494,8 @@ async function init() {
   if (typeof config !== "object" || config === null) config = { emuPath: "", romPath: "" };
   $("#emu-path").value = config.emuPath || "";
   $("#rom-path").value = config.romPath || "";
+  const syncNow = await API.syncState();
+  if (syncNow && (syncNow.hosting || syncNow.joined)) showSessionUI(true);
 
   $("#game-select").innerHTML = TC.GAMES.map((g) => `<option value="${g.id}">${g.name}</option>`).join("");
   const tribeOpts = TC.TRIBES.map((t) => `<option value="${t.id}">${t.name}</option>`).join("");

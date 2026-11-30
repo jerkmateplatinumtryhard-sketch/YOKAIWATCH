@@ -24,6 +24,7 @@
 
   <nav class="tabs">
     <button class="tab-btn active" data-tab="play">Play</button>
+    <button class="tab-btn" data-tab="multi">Multiplayer</button>
     <button class="tab-btn" data-tab="roster">Roster</button>
     <button class="tab-btn" data-tab="areas">Areas</button>
     <button class="tab-btn" data-tab="rules">Rules</button>
@@ -57,13 +58,15 @@
         </div>
         <div class="btn-row">
           <button id="btn-launch" class="primary big">▶ Launch Game</button>
-          <button id="btn-randomizer" class="big">🎲 Open Randomizer…</button>
+          <button id="btn-install-azahar" class="big">⬇ Install Azahar for me</button>
+          <button id="btn-randomizer" class="big">🎲 Open Randomizer…</button>>
           <button id="btn-new-run" class="danger">New Run</button>
         </div>
+        <div id="azahar-progress" class="muted hidden"></div>
         <p class="muted" id="launch-status"></p>
       </div>
 
-      <div class="section-head"><h2>Quick actions (also on hotkeys while playing)</h2></div>
+      <div class="section-head"><h2>Quick actions (also on hotkeys while playing)</h2></div>>
       <div class="btn-row">
         <button id="btn-add-party" class="big">＋ Befriend <kbd>Ctrl+Shift+B</kbd></button>
         <button id="btn-death" class="danger big">☠ A Yo-kai Fainted <kbd>Ctrl+Shift+D</kbd></button>
@@ -75,6 +78,47 @@
         <button data-link="https://github.com/Tiniifan/YKWrandomizer/releases">Get YKWrandomizer</button>
       </div>
       <p class="muted">Bring your own legally dumped game. Encrypted ROMs won't work — use decrypted dumps from your own 3DS.</p>
+    </section>
+
+    <!-- MULTIPLAYER -->
+    <section id="tab-multi" class="tab-panel">
+      <div class="section-head"><h2>SoulLink Session</h2>
+        <div class="btn-row">
+          <button id="btn-leave-sync" class="danger hidden">Leave Session</button>
+        </div>
+      </div>
+      <p class="muted">SoulLink: everyone plays the same seed and their area encounters are linked. Every befriend and death syncs live. Players connect over the same network (or port-forward for internet play).</p>
+
+      <div id="multi-setup" class="panel">
+        <label>Your player name
+          <input id="player-name" type="text" placeholder="e.g. Nate" maxlength="24">
+        </label>
+        <div class="btn-row">
+          <button id="btn-host" class="primary">🛰 Host Session</button>
+          <span class="muted">— or —</span>
+        </div>
+        <label>Join with a host code
+          <div class="path-row">
+            <input id="join-code" type="text" placeholder="192.168.1.10:54321">
+            <button id="btn-join">Join</button>
+          </div>
+        </label>
+        <p class="muted" id="multi-status"></p>
+      </div>
+
+      <div id="multi-session" class="hidden">
+        <div class="panel">
+          <div class="btn-row"><strong id="session-code-label"></strong></div>
+          <div class="btn-row" id="session-players"></div>
+        </div>
+
+        <div class="section-head"><h2>Linked Encounters</h2></div>
+        <div id="soullink-board"></div>
+        <p id="soullink-violations" class="muted"></p>
+
+        <div class="section-head"><h2>Shared Graveyard</h2></div>
+        <ul id="session-graveyard" class="log"></ul>
+      </div>
     </section>
 
     <!-- ROSTER -->

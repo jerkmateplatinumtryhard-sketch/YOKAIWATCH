@@ -9,5 +9,15 @@ contextBridge.exposeInMainWorld("LockeAPI", {
   launchEmulator: (opts) => ipcRenderer.invoke("emu:launch", opts),
   openExternal: (url) => ipcRenderer.invoke("app:openExternal", url),
   setHotkeys: (enabled) => ipcRenderer.invoke("hotkeys:set", enabled),
-  onHotkey: (cb) => ipcRenderer.on("hotkey", (_e, name) => cb(name)),
+
+  installAzahar: () => ipcRenderer.invoke("azahar:install"),
+  onAzaharProgress: (cb) => ipcRenderer.on("azahar:progress", (_e, p) => cb(p)),
+
+  syncHost: (opts) => ipcRenderer.invoke("sync:host", opts),
+  syncJoin: (opts) => ipcRenderer.invoke("sync:join", opts),
+  syncSend: (action) => ipcRenderer.invoke("sync:send", action),
+  syncLeave: () => ipcRenderer.invoke("sync:leave"),
+  syncState: () => ipcRenderer.invoke("sync:state"),
+  onSyncSession: (cb) => ipcRenderer.on("sync:session", (_e, session) => cb(session)),
+  onSyncStatus: (cb) => ipcRenderer.on("sync:status", (_e, status) => cb(status)),
 });

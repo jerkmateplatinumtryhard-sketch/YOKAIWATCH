@@ -12,9 +12,12 @@ your own emulator install.
 
 ## What it does
 
-- **Launch** — point it at [Azahar](https://azahar-emu.org/download/) (the
-  maintained continuation of Citra; plain Citra/Lime3DS also work) and your
-  decrypted `.3ds` ROM. Paths are remembered between sessions.
+- **Built-in Azahar installer** — one button: the app downloads the latest
+  official Azahar release for your platform (Windows zip / Linux AppImage /
+  macOS dmg) from Azahar's GitHub, installs it into the app's data folder, and
+  wires it up automatically. Or point it at an emulator you already have.
+- **Launch** — pick your decrypted `.3ds` ROM and launch. Paths are remembered
+  between sessions.
 - **Randomize** — two layers:
   - **ROM randomization**: integrates with the community-made
     [YKWrandomizer](https://github.com/Tiniifan/YKWrandomizer) (randomizes
@@ -38,6 +41,18 @@ Yo-kai Watch, so the honest substitute is one-keystroke tracking: when a
 Yo-kai drops, hit `Ctrl+Shift+D` and pick them mid-battle. It takes ~2 seconds
 and never breaks your run flow.
 
+## Multiplayer (SoulLink)
+
+The **Multiplayer** tab hosts or joins a live synced run:
+
+1. The host clicks **Host Session** and shares the code (`192.168.x.x:54321`).
+2. Friends enter the code and **Join** — same network, or port-forward the
+   host's port for internet play.
+3. Everyone loads the same seed / randomized ROM. Every befriend and death
+   syncs to everyone instantly: the **Linked Encounters** board shows each
+   player's catch per area, double-befriends in one area get flagged as link
+   violations, and the **Shared Graveyard** remembers everyone's dead.
+
 ## Setup
 
 Requires [Node.js](https://nodejs.org) 18+.
@@ -47,11 +62,10 @@ npm install
 npm start
 ```
 
-1. Install [Azahar](https://azahar-emu.org/download/) if you don't have a 3DS
-   emulator yet.
-2. In the **Play** tab, browse to your emulator executable and your ROM.
-   ROMs must be **decrypted** dumps of a game you own (Azahar refuses
-   encrypted files by design).
+1. In the **Play** tab, click **⬇ Install Azahar for me** (or browse to an
+   emulator executable you already have).
+2. Browse to your ROM. ROMs must be **decrypted** dumps of a game you own
+   (Azahar refuses encrypted files by design).
 3. Optional: run YKWrandomizer on a *copy* of your ROM first for a randomized
    game.
 4. Click **Enable Hotkeys**, then **▶ Launch Game**.
@@ -70,10 +84,12 @@ covering the UI wiring, hotkey flows, and emulator launch bridge.
 ## Project layout
 
 ```
-main.js                  Electron main process: window, config, hotkeys, emulator spawn
+main.js                  Electron main process: window, config, hotkeys, emulator spawn, sync IPC
 preload.js               Secure IPC bridge (contextIsolation on)
-renderer/tracker-core.js Pure nuzlocke state logic (no DOM — unit-testable)
+sync.js                  Multiplayer sync engine: TCP JSON-lines host/client, event log
+azahar.js                Azahar auto-installer: release lookup, download, per-OS install
+renderer/tracker-core.js Pure nuzlocke state + SoulLink board logic (no DOM — unit-testable)
 renderer/app.js          UI wiring
 renderer/index.html      UI shell
-tests/                   Node unit tests
+tests/                   Node unit tests (core logic + live loopback multiplayer integration)
 ```
