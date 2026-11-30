@@ -1,0 +1,15 @@
+{
+  "name": "yokai-locke",
+  "productName": "Yo-kai Locke",
+  "version": "0.1.0",
+  "description": "Desktop nuzlocke companion for the Yo-kai Watch games: launch your ROM in Azahar/Citra, randomize your ruleset, and track deaths with global hotkeys.",
+  "main": "main.js",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node tests/tracker-core.test.js"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0"
+  }
+}
