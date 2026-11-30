@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yo-kai Locke</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="watch">🕰️</span><h1>Yo-kai Locke</h1></div>
+    <div class="top-controls">
+      <span id="hotkey-status" class="hotkey-status muted">Hotkeys off</span>
+      <button id="btn-hotkeys">Enable Hotkeys</button>
+    </div>
+  </header>
+
+  <div class="stats-bar">
+    <div class="stat"><span class="stat-num" id="stat-party">0/6</span><span class="stat-label">Party</span></div>
+    <div class="stat"><span class="stat-num" id="stat-reserve">0</span><span class="stat-label">Reserve</span></div>
+    <div class="stat stat-dead"><span class="stat-num" id="stat-dead">0</span><span class="stat-label">Fallen</span></div>
+    <div class="stat"><span class="stat-num" id="stat-areas">0/0</span><span class="stat-label">Areas Done</span></div>
+  </div>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="play">Play</button>
+    <button class="tab-btn" data-tab="roster">Roster</button>
+    <button class="tab-btn" data-tab="areas">Areas</button>
+    <button class="tab-btn" data-tab="rules">Rules</button>
+    <button class="tab-btn" data-tab="log">Log</button>
+  </nav>
+
+  <main>
+    <!-- PLAY -->
+    <section id="tab-play" class="tab-panel active">
+      <div class="section-head"><h2>Launch</h2></div>
+      <div class="panel">
+        <label>Emulator executable (Azahar / Citra / Lime3DS)
+          <div class="path-row">
+            <input id="emu-path" type="text" placeholder="e.g. C:\\Program Files\\Azahar\\azahar.exe">
+            <button id="pick-emu">Browse…</button>
+          </div>
+        </label>
+        <label>Game ROM (decrypted .3ds / .cci / .app)
+          <div class="path-row">
+            <input id="rom-path" type="text" placeholder="Path to your legally-dumped game">
+            <button id="pick-rom">Browse…</button>
+          </div>
+        </label>
+        <div class="row">
+          <label>Game
+            <select id="game-select"></select>
+          </label>
+          <label>Run name
+            <input id="run-name" type="text" placeholder="SpringdaleLocke">
+          </label>
+        </div>
+        <div class="btn-row">
+          <button id="btn-launch" class="primary big">▶ Launch Game</button>
+          <button id="btn-randomizer" class="big">🎲 Open Randomizer…</button>
+          <button id="btn-new-run" class="danger">New Run</button>
+        </div>
+        <p class="muted" id="launch-status"></p>
+      </div>
+
+      <div class="section-head"><h2>Quick actions (also on hotkeys while playing)</h2></div>
+      <div class="btn-row">
+        <button id="btn-add-party" class="big">＋ Befriend <kbd>Ctrl+Shift+B</kbd></button>
+        <button id="btn-death" class="danger big">☠ A Yo-kai Fainted <kbd>Ctrl+Shift+D</kbd></button>
+      </div>
+
+      <div class="section-head"><h2>External tools</h2></div>
+      <div class="btn-row">
+        <button data-link="https://azahar-emu.org/download/">Get Azahar (free, the maintained Citra)</button>
+        <button data-link="https://github.com/Tiniifan/YKWrandomizer/releases">Get YKWrandomizer</button>
+      </div>
+      <p class="muted">Bring your own legally dumped game. Encrypted ROMs won't work — use decrypted dumps from your own 3DS.</p>
+    </section>
+
+    <!-- ROSTER -->
+    <section id="tab-roster" class="tab-panel">
+      <div class="section-head"><h2>Party</h2></div>
+      <div id="party-grid" class="party-grid"></div>
+      <div class="section-head"><h2>Reserve Box</h2></div>
+      <div id="reserve-list" class="card-list"></div>
+      <div class="section-head"><h2>Graveyard</h2></div>
+      <div id="graveyard-list" class="card-list"></div>
+    </section>
+
+    <!-- AREAS -->
+    <section id="tab-areas" class="tab-panel">
+      <div class="section-head"><h2>Area Encounter Tracker</h2></div>
+      <p class="muted">Tick an area once its encounter is befriended. One encounter per area, ever.</p>
+      <form id="area-form" class="inline-form">
+        <input id="new-area" type="text" placeholder="Add a custom area…" required>
+        <button type="submit">Add Area</button>
+      </form>
+      <div id="area-list"></div>
+    </section>
+
+    <!-- RULES -->
+    <section id="tab-rules" class="tab-panel">
+      <div class="section-head">
+        <h2>Ruleset</h2>
+        <div class="btn-row">
+          <input id="seed-input" type="text" placeholder="Seed (any text)">
+          <button id="btn-randomize">🎲 Randomize</button>
+        </div>
+      </div>
+      <p class="muted" id="randomized-note"></p>
+      <ul id="rules-list"></ul>
+      <div class="section-head"><h2>Extra randomized rules</h2></div>
+      <ul id="custom-rules" class="rule-plain"></ul>
+    </section>
+
+    <!-- LOG -->
+    <section id="tab-log" class="tab-panel">
+      <div class="section-head">
+        <h2>Run Log</h2>
+        <div class="btn-row">
+          <button id="btn-export">Export Run</button>
+          <button id="btn-import">Import Run</button>
+          <input id="import-file" type="file" accept="application/json" class="hidden-file">
+        </div>
+      </div>
+      <ul id="log-list" class="log"></ul>
+    </section>
+  </main>
+
+  <!-- Befriend modal -->
+  <div id="add-modal" class="modal hidden">
+    <div class="modal-box">
+      <h3>＋ Befriend a Yo-kai</h3>
+      <form id="add-form">
+        <label>Name <input id="add-name" type="text" required placeholder="e.g. Jibanyan"></label>
+        <label>Nickname (optional) <input id="add-nick" type="text"></label>
+        <div class="row">
+          <label>Tribe <select id="add-tribe"></select></label>
+          <label>Level <input id="add-level" type="number" min="1" value="1"></label>
+        </div>
+        <label>Area
+          <select id="add-area"></select>
+        </label>
+        <label>Send to
+          <select id="add-to-party">
+            <option value="party">Party</option>
+            <option value="reserve">Reserve</option>
+          </select>
+        </label>
+        <div class="modal-actions">
+          <button type="button" data-close>Cancel</button>
+          <button type="submit" class="primary">Befriend</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Death modal -->
+  <div id="death-modal" class="modal hidden">
+    <div class="modal-box">
+      <h3>☠ Who fainted?</h3>
+      <div id="death-party-picks" class="death-picks"></div>
+      <form id="death-form">
+        <label>Cause
+          <select id="death-cause">
+            <option>Boss battle</option><option>Wild Yo-kai</option>
+            <option>Critical hit</option><option>Inspirit / status</option>
+            <option>Soultimate</option><option>Poison / DoT</option>
+            <option>Misinput</option><option>Other</option>
+          </select>
+        </label>
+        <div class="modal-actions">
+          <button type="button" data-close>Cancel</button>
+          <button type="submit" class="danger">Confirm Death</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit modal -->
+  <div id="edit-modal" class="modal hidden">
+    <div class="modal-box">
+      <h3>Edit Yo-kai</h3>
+      <form id="edit-form">
+        <input id="edit-id" type="hidden">
+        <label>Name <input id="edit-name" type="text" required></label>
+        <label>Nickname <input id="edit-nick" type="text"></label>
+        <div class="row">
+          <label>Tribe <select id="edit-tribe"></select></label>
+          <label>Level <input id="edit-level" type="number" min="1"></label>
+        </div>
+        <label>Area <input id="edit-area" type="text"></label>
+        <div class="modal-actions">
+          <button type="button" data-close>Cancel</button>
+          <button type="submit" class="primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer class="muted">
+    Fan-made, unaffiliated with LEVEL-5 or Nintendo. No ROMs, keys, or emulators are bundled —
+    bring your own legally dumped game and Azahar. Tracker saves live in this app's local storage.
+  </footer>
+
+  <script src="tracker-core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
