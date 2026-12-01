@@ -93,3 +93,12 @@ renderer/app.js          UI wiring
 renderer/index.html      UI shell
 tests/                   Node unit tests (core logic + live loopback multiplayer integration)
 ```
+
+
+## Prebuilt Windows exe (no install)
+
+The `YokaiLocke-win32-x64/` folder on the `windows-exe` branch is a ready-to-run
+Windows build. Download that branch as a ZIP (green Code button), extract, open
+the folder, double-click `JOIN-TO-MAKE-EXE.bat` once (GitHub limits single files
+to 100 MB, so the exe ships in two auto-rejoining parts), then double-click
+`YokaiLocke.exe`. If SmartScreen appears: More info -> Run anyway.
